@@ -27,6 +27,22 @@ class GitRepositoryReaderTest extends TestCase
         $this->assertSame(0, (new GitRepositoryReader())->count($this->repository));
     }
 
+    public function testACountThatFailsIsNotACountOfNothing(): void
+    {
+        $this->commitFile('a.txt', 'first a');
+        $this->commitFile('a.txt', 'second a');
+
+        // The older commit is lost: where the repository stands is still
+        // read, walking its history is not.
+        $lost = trim((new Process(['git', '-C', $this->repository, 'rev-parse', 'HEAD~1']))->mustRun()->getOutput());
+        unlink($this->repository.'/.git/objects/'.substr($lost, 0, 2).'/'.substr($lost, 2));
+
+        $reader = new GitRepositoryReader();
+
+        $this->assertNotNull($reader->status($this->repository)['head']);
+        $this->assertNull($reader->count($this->repository));
+    }
+
     public function testReadsTheHistoryPageAfterPage(): void
     {
         foreach (['one', 'two', 'three', 'four', 'five'] as $subject) {

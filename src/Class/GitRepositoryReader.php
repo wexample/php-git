@@ -149,8 +149,15 @@ final readonly class GitRepositoryReader
         string $repository,
         ?string $path = null,
     ): ?int {
-        if (null === $this->status($repository)) {
+        $status = $this->status($repository);
+
+        if (null === $status) {
             return null;
+        }
+
+        // A repository without a commit has no HEAD to count from.
+        if (null === $status['head']) {
+            return 0;
         }
 
         $output = $this->git($repository, array_merge(
@@ -158,8 +165,10 @@ final readonly class GitRepositoryReader
             null === $path ? [] : ['--', $path]
         ));
 
-        // A repository without a commit has no HEAD to count from.
-        return null === $output ? 0 : (int) $output;
+        // A count git did not finish — killed at the deadline, or failed — is
+        // not known: answered as 0, a history that has commits would be
+        // paged as an empty one.
+        return null === $output ? null : (int) $output;
     }
 
     /**
