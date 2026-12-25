@@ -49,6 +49,43 @@ class GitCommitterTest extends TestCase
         $this->assertSame([], (new GitCommitter())->commit([$this->repository.'/.gitignore'], 'Nothing'));
     }
 
+    public function testCommitsAPathGitWouldPrintQuoted(): void
+    {
+        // An accent is enough for git to print the path between quotes, its
+        // bytes escaped: read as such, it names no file.
+        mkdir($this->repository.'/docs');
+        file_put_contents($this->repository.'/docs/Présentation.md', "slides\n");
+        file_put_contents($this->repository.'/0', "zero\n");
+
+        $commits = (new GitCommitter())->commit(
+            [$this->repository.'/docs/Présentation.md', $this->repository.'/0'],
+            'Add the slides',
+            fn () => 'Board <board@example.com>',
+        );
+
+        $this->assertSame([$this->repository], array_keys($commits));
+        $this->assertSame(
+            "0\ndocs/Présentation.md\n",
+            $this->gitOutput(['-c', 'core.quotePath=false', 'show', '--name-only', '--format=', 'HEAD'])
+        );
+    }
+
+    public function testLeavesOutAnIgnoredPathGitWouldPrintQuoted(): void
+    {
+        file_put_contents($this->repository.'/.gitignore', "ignoré.txt\n", FILE_APPEND);
+        file_put_contents($this->repository.'/mine.txt', "mine\n");
+        file_put_contents($this->repository.'/ignoré.txt', "ignored\n");
+
+        $commits = (new GitCommitter())->commit(
+            [$this->repository.'/mine.txt', $this->repository.'/ignoré.txt'],
+            'Add mine',
+            fn () => 'Board <board@example.com>',
+        );
+
+        $this->assertSame([$this->repository], array_keys($commits));
+        $this->assertSame("mine.txt\n", $this->gitOutput(['show', '--name-only', '--format=', 'HEAD']));
+    }
+
     private function gitOutput(array $arguments): string
     {
         $process = new Process(['git', '-C', $this->repository, ...$arguments]);

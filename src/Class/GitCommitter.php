@@ -72,10 +72,10 @@ class GitCommitter
 
         // Both sides of a rename, not only where the file went: committing the
         // new path alone would leave the removal of the old one staged.
-        $staged = array_values(array_filter(explode("\n", $this->git(
+        $staged = $this->paths($this->git(
             $repository,
-            ['diff', '--cached', '--name-only', '--no-renames', '--relative', '--', ...$paths]
-        ))));
+            ['diff', '--cached', '--name-only', '--no-renames', '--relative', '-z', '--', ...$paths]
+        ));
 
         if (! $staged) {
             return null;
@@ -93,12 +93,28 @@ class GitCommitter
      */
     private function ignored(string $repository, array $paths): array
     {
-        $process = $this->process($repository, ['check-ignore', '--stdin']);
-        $process->setInput(implode("\n", $paths)."\n");
+        $process = $this->process($repository, ['check-ignore', '-z', '--stdin']);
+        $process->setInput(implode("\0", $paths)."\0");
         // Exits 1 when none is ignored, which is not a failure.
         $process->run();
 
-        return array_values(array_filter(explode("\n", $process->getOutput())));
+        return $this->paths($process->getOutput());
+    }
+
+    /**
+     * The paths git lists under `-z`, one per NUL. Listed one per line, a
+     * path holding an accent, a quote or a backslash is printed between
+     * quotes with its bytes escaped, and names no file once handed back.
+     *
+     * @return list<string>
+     */
+    private function paths(string $output): array
+    {
+        // Compared to the empty string: a file may be named `0`.
+        return array_values(array_filter(
+            explode("\0", $output),
+            static fn (string $path): bool => '' !== $path
+        ));
     }
 
     /**
