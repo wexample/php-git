@@ -69,7 +69,9 @@ final readonly class GitRepositoryReader
      */
     public function commit(string $repository, string $revision): ?array
     {
-        $output = $this->git($repository, ['log', '-1', '--format=%h%x00%s', $revision]);
+        // The options end before the revision: one opening on a dash would be
+        // read as one of them, and `--output` writes into the file it names.
+        $output = $this->git($repository, ['log', '-1', '--format=%h%x00%s', '--end-of-options', $revision]);
 
         if (null === $output || ! str_contains($output, "\0")) {
             return null;

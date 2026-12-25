@@ -74,6 +74,27 @@ class GitRepositoryReaderTest extends TestCase
         $this->assertNull($reader->count(sys_get_temp_dir()));
     }
 
+    public function testReadsACommitByItsRevision(): void
+    {
+        $this->commitFile('a.txt', 'first a');
+
+        $commit = (new GitRepositoryReader())->commit($this->repository, 'HEAD');
+
+        $this->assertSame('first a', $commit['subject']);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{7,}$/', $commit['hash']);
+    }
+
+    public function testARevisionIsNeverReadAsAnOption(): void
+    {
+        $this->commitFile('a.txt', 'first a');
+        $kept = $this->repository.'/kept.txt';
+        file_put_contents($kept, 'kept');
+
+        // `--output` makes git log write its answer into the file it names.
+        $this->assertNull((new GitRepositoryReader())->commit($this->repository, '--output='.$kept));
+        $this->assertSame('kept', file_get_contents($kept));
+    }
+
     private function commitFile(string $name, string $subject): void
     {
         file_put_contents($this->repository.'/'.$name, $subject."\n", FILE_APPEND);
